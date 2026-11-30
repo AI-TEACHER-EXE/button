@@ -1,0 +1,738 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#050807">
+<title>手動討伐ボタン</title>
+<style>
+/* ====== 色・基本 ====== */
+:root {
+  --bg: #050807;
+  --panel: #0c1210;
+  --panel2: #111a17;
+  --line: #1f2d28;
+  --text: #d6e7df;
+  --dim: #7f948b;
+  --lime: #b8ff3c;
+  --cyan: #3be3ff;
+  --amber: #ffb224;
+  --red: #ff4d5e;
+  --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
+  --sans: system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI", sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--text); }
+body {
+  font-family: var(--sans);
+  font-size: 16px;
+  line-height: 1.45;
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+  padding: max(12px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom));
+}
+main { max-width: 960px; margin: 0 auto; }
+[hidden] { display: none !important; }
+button { font: inherit; color: inherit; touch-action: manipulation; }
+
+/* ====== 見出し ====== */
+.head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 0 0 10px; }
+.head h1 { margin: 0; font: 700 18px/1.2 var(--mono); color: var(--lime); letter-spacing: .04em; }
+.head h1::before { content: "> "; color: var(--dim); }
+.head .sub { font: 12px var(--mono); color: var(--dim); }
+
+/* ====== 受信切れの帯 ====== */
+.banner {
+  margin: 0 0 10px; padding: 10px 12px; border: 1px solid var(--red); border-radius: 8px;
+  background: #2a0b10; color: #ffd5d9; font-weight: 700;
+}
+
+/* ====== PC の状態 ====== */
+.pc {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px;
+  padding: 12px; margin: 0 0 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+}
+.pc-info { flex: 1 1 200px; min-width: 0; }
+.pill {
+  display: inline-flex; align-items: center; gap: 8px; font-weight: 700;
+}
+.pill::before { content: ""; width: 12px; height: 12px; border-radius: 50%; background: var(--dim); flex: none; }
+.pc[data-state="good"] .pill { color: var(--lime); }
+.pc[data-state="good"] .pill::before { background: var(--lime); box-shadow: 0 0 10px var(--lime); }
+.pc[data-state="bad"] .pill { color: var(--red); }
+.pc[data-state="bad"] .pill::before { background: var(--red); box-shadow: 0 0 10px var(--red); }
+.pc[data-state="testing"] .pill { color: var(--cyan); }
+.pc[data-state="testing"] .pill::before { background: var(--cyan); animation: blink 1s infinite; }
+.last { font: 13px var(--mono); color: var(--dim); margin-top: 2px; }
+.btn {
+  min-height: 44px; padding: 8px 14px; border-radius: 8px; cursor: pointer;
+  background: var(--panel2); border: 1px solid var(--cyan); color: var(--cyan); font-weight: 700;
+}
+.btn:active { background: #0b2a30; }
+.btn:disabled { opacity: .5; }
+.btn.amber { border-color: var(--amber); color: var(--amber); }
+.btn.amber:active { background: #2d2108; }
+.btn.plain { border-color: var(--line); color: var(--text); }
+
+/* ====== コップのボタン ====== */
+.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+@media (min-width: 720px) { .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; } }
+.cup {
+  position: relative; display: flex; flex-direction: column; align-items: stretch; justify-content: space-between;
+  min-height: 132px; padding: 12px; text-align: left; cursor: pointer; overflow: hidden;
+  background: var(--panel); border: 2px solid var(--line); border-radius: 14px; user-select: none; -webkit-user-select: none;
+}
+.cup:active { transform: scale(.98); }
+.cup .name { font: 800 26px/1.1 var(--mono); color: var(--text); overflow-wrap: anywhere; }
+.cup .act { font-size: 13px; color: var(--dim); margin-top: 2px; }
+.cup .status { font-weight: 700; font-size: 14px; margin-top: 10px; overflow-wrap: anywhere; min-height: 2.9em; }
+.cup .hint {
+  position: absolute; inset: auto 0 0 0; padding: 6px 10px; background: var(--amber); color: #1a1100;
+  font-weight: 800; font-size: 14px; text-align: center;
+}
+.cup[data-state="idle"] { border-color: #2c3d37; }
+.cup[data-state="idle"] .status { color: var(--dim); }
+.cup[data-state="sending"], .cup[data-state="retrying"], .cup[data-state="waiting"] { border-color: var(--cyan); }
+.cup[data-state="sending"] .status, .cup[data-state="retrying"] .status, .cup[data-state="waiting"] .status { color: var(--cyan); }
+.cup[data-state="ok"] { border-color: var(--lime); background: #0f1d08; }
+.cup[data-state="ok"] .status { color: var(--lime); }
+.cup[data-state="stale"], .cup[data-state="ratelimit"] { border-color: var(--amber); }
+.cup[data-state="stale"] .status, .cup[data-state="ratelimit"] .status { color: var(--amber); }
+.cup[data-state="error"], .cup[data-state="sendfail"], .cup[data-state="noreply"] { border-color: var(--red); background: #1c080b; }
+.cup[data-state="error"] .status, .cup[data-state="sendfail"] .status, .cup[data-state="noreply"] .status { color: var(--red); }
+.cup[data-armed="1"] { border-color: var(--amber); }
+@keyframes blink { 50% { opacity: .25; } }
+
+/* ====== 下の操作 ====== */
+.tools { display: flex; flex-wrap: wrap; gap: 10px; margin: 16px 0; }
+.tools .btn { flex: 1 1 200px; }
+
+/* ====== ログ ====== */
+.log-box { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+.log-box h2 { margin: 0 0 6px; font: 700 13px var(--mono); color: var(--dim); }
+.log { list-style: none; margin: 0; padding: 0; font: 12.5px/1.55 var(--mono); }
+.log li { display: flex; gap: 8px; border-top: 1px dashed #17221e; padding: 2px 0; }
+.log li:first-child { border-top: 0; }
+.log time { color: var(--dim); flex: none; }
+.log .msg { overflow-wrap: anywhere; min-width: 0; }
+.log .ok { color: var(--lime); }
+.log .warn { color: var(--amber); }
+.log .err { color: var(--red); }
+.log .info { color: var(--cyan); }
+.log .empty { color: var(--dim); }
+
+/* ====== URL がおかしいとき ====== */
+.bad-url {
+  margin: 20vh auto 0; max-width: 520px; padding: 20px; border: 1px solid var(--red); border-radius: 12px;
+  background: #1c080b; color: #ffd5d9; font-weight: 700; font-size: 18px; text-align: center;
+}
+
+/* ====== QR の画面 ====== */
+.qr-wrap {
+  position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 16px; padding: 16px; background: #020403;
+}
+.qr-wrap p { margin: 0; text-align: center; font-weight: 700; color: var(--lime); }
+.qr-wrap canvas { width: min(86vw, 62vh, 460px); height: auto; aspect-ratio: 1 / 1; background: #fff; border-radius: 8px; image-rendering: pixelated; }
+.qr-wrap .btn { min-width: 160px; }
+</style>
+</head>
+<body>
+<main>
+<!-- ====== URL がおかしいときの表示 ====== -->
+<div id="badUrl" class="bad-url" hidden>URL が正しくありません。係用の QR コードから開いてください</div>
+
+<!-- ====== 本体 ====== -->
+<div id="app" hidden>
+  <div class="head">
+    <h1>手動討伐ボタン</h1>
+    <span class="sub">AI_TEACHER/EXE 係用</span>
+  </div>
+
+  <div id="banner" class="banner" role="alert" hidden>返事の受信が切れています（つなぎ直しています…）</div>
+
+  <!-- ====== PC の状態 ====== -->
+  <section id="pc" class="pc" data-state="unknown" aria-live="polite">
+    <div class="pc-info">
+      <div id="pcText" class="pill">PC の状態：未確認</div>
+      <div id="pcLast" class="last">最後の返事：まだありません</div>
+    </div>
+    <button id="pingBtn" class="btn" type="button">接続テスト</button>
+  </section>
+
+  <!-- ====== ボタン ====== -->
+  <section id="grid" class="grid" aria-label="倒れたコップのボタン"></section>
+
+  <!-- ====== 操作 ====== -->
+  <div class="tools">
+    <button id="resetBtn" class="btn amber" type="button">表示をリセット（次のゲーム用）</button>
+    <button id="qrBtn" class="btn plain" type="button">QR を表示（係の交代用）</button>
+  </div>
+
+  <!-- ====== ログ ====== -->
+  <section class="log-box">
+    <h2>ログ（最新20行）</h2>
+    <ul id="log" class="log"></ul>
+  </section>
+</div>
+
+<!-- ====== QR の画面 ====== -->
+<div id="qr" class="qr-wrap" role="dialog" aria-modal="true" aria-label="このページの QR コード" hidden>
+  <p>次の係の人は、この QR コードを読み取ってください</p>
+  <canvas id="qrCanvas" width="10" height="10"></canvas>
+  <button id="qrClose" class="btn" type="button">閉じる</button>
+</div>
+</main>
+
+<script src="qrcode.js"></script>
+<script>
+"use strict";
+(function () {
+
+// ======================================================================
+// 設定値
+// ======================================================================
+const RETRY_DELAYS_MS = [500, 1000, 2000, 4000, 5000]; // 最後の値をくり返す
+const SEND_LIMIT_MS = 30000;   // 送り直しはここまで
+const FETCH_TIMEOUT_MS = 8000; // 1回の POST がこれより長ければ失敗とみなす
+const ACK_TIMEOUT_MS = 10000;  // 送れてから返事を待つ時間
+const CONFIRM_MS = 3000;       // 再送のための2回目を受け付ける時間
+const LOG_MAX = 20;
+const BANNER_DELAY_MS = 3000;  // 受信エラーがこれだけ続いたら帯を出す
+const DEFAULT_SERVER = "https://ntfy.sh";
+const DEFAULT_CUPS = ["cup1", "cup2", "cup3", "cup4", "cup5", "cup6"];
+const TOPIC_RE = /^[-_A-Za-z0-9]{8,58}$/;
+const CUP_RE = /^[A-Za-z0-9_-]{1,32}$/;
+
+const $ = (id) => document.getElementById(id);
+
+// ======================================================================
+// URL の読み取り
+// ======================================================================
+function normalizeServer(raw) {
+  let u;
+  try { u = new URL(raw); } catch (e) { return null; }
+  if (u.username || u.password || u.search || u.hash) return null;
+  const okHttps = u.protocol === "https:";
+  const okLocal = u.protocol === "http:" && (u.hostname === "localhost" || u.hostname === "127.0.0.1");
+  if (!okHttps && !okLocal) return null;
+  return u.origin + u.pathname.replace(/\/+$/, "");
+}
+
+function parseConfig(hash) {
+  const p = new URLSearchParams(String(hash || "").replace(/^#/, ""));
+  const topic = p.get("t");
+  if (!topic || !TOPIC_RE.test(topic)) return null;
+
+  let server = DEFAULT_SERVER;
+  if (p.has("s")) {
+    server = normalizeServer(p.get("s"));
+    if (!server) return null;
+  }
+
+  let cups = DEFAULT_CUPS.slice();
+  if (p.has("cups")) {
+    cups = p.get("cups").split(",").map((s) => s.trim()).filter((s) => s !== "");
+    if (cups.length < 1 || cups.length > 12) return null;
+    if (!cups.every((c) => CUP_RE.test(c))) return null;
+    if (new Set(cups).size !== cups.length) return null;
+  }
+  return { topic, server, cups };
+}
+
+const config = parseConfig(location.hash);
+window.addEventListener("hashchange", () => location.reload());
+
+if (!config) {
+  $("badUrl").hidden = false;
+  return; // ボタンは出さない
+}
+$("app").hidden = false;
+
+const POST_URL = config.server + "/" + config.topic;
+const SSE_URL = config.server + "/" + config.topic + "-ack/sse";
+
+// ======================================================================
+// 小さな道具
+// ======================================================================
+const ALNUM = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+function newPressId() {
+  const out = [];
+  const buf = new Uint8Array(32);
+  while (out.length < 16) {
+    if (window.crypto && crypto.getRandomValues) crypto.getRandomValues(buf);
+    else for (let i = 0; i < buf.length; i++) buf[i] = Math.floor(Math.random() * 256);
+    for (let i = 0; i < buf.length && out.length < 16; i++) {
+      if (buf[i] < 248) out.push(ALNUM[buf[i] % 62]); // 偏りを出さないため 248 以上は捨てる
+    }
+  }
+  return out.join("");
+}
+
+const pad2 = (n) => String(n).padStart(2, "0");
+function hms(t) {
+  const d = new Date(t);
+  return pad2(d.getHours()) + ":" + pad2(d.getMinutes()) + ":" + pad2(d.getSeconds());
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const shortId = (id) => id.slice(0, 4);
+
+function vibrate() {
+  try { if (navigator.vibrate) navigator.vibrate(40); } catch (e) { /* 何もしない */ }
+}
+
+// ======================================================================
+// ログ
+// ======================================================================
+const logItems = [];
+function log(text, kind) {
+  logItems.unshift({ t: Date.now(), text, kind: kind || "" });
+  if (logItems.length > LOG_MAX) logItems.length = LOG_MAX;
+  renderLog();
+}
+function renderLog() {
+  const ul = $("log");
+  ul.replaceChildren();
+  if (logItems.length === 0) {
+    const li = document.createElement("li");
+    li.className = "empty";
+    li.textContent = "まだ何もありません";
+    ul.appendChild(li);
+    return;
+  }
+  for (const it of logItems) {
+    const li = document.createElement("li");
+    const tm = document.createElement("time");
+    tm.textContent = hms(it.t);
+    const msg = document.createElement("span");
+    msg.className = "msg " + it.kind;
+    msg.textContent = it.text;
+    li.append(tm, msg);
+    ul.appendChild(li);
+  }
+}
+
+// ======================================================================
+// 送信（送り直しつき）
+// ======================================================================
+function parseRetryAfter(v) {
+  if (!v) return null;
+  const n = Number(v);
+  if (Number.isFinite(n) && n >= 0) return n;
+  const t = Date.parse(v);
+  if (!Number.isNaN(t)) return Math.max(0, (t - Date.now()) / 1000);
+  return null;
+}
+
+async function postOnce(body) {
+  const ctrl = window.AbortController ? new AbortController() : null;
+  const timer = ctrl ? setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS) : null;
+  try {
+    return await fetch(POST_URL, { method: "POST", body, cache: "no-store", signal: ctrl ? ctrl.signal : undefined });
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+// 同じ本文（＝同じ press ID）のまま、成功するか30秒たつまで送り直す。
+// onEvent には {type:"retry"|"ratelimit", attempt, waitMs, why} が届く。
+async function postWithRetry(body, onEvent) {
+  const start = Date.now();
+  for (let attempt = 1; ; attempt++) {
+    let res = null;
+    try { res = await postOnce(body); } catch (e) { res = null; }
+    if (res && res.ok) return { ok: true, attempts: attempt };
+
+    const backoff = RETRY_DELAYS_MS[Math.min(attempt - 1, RETRY_DELAYS_MS.length - 1)];
+    const elapsed = Date.now() - start;
+    let wait;
+    if (res && res.status === 429) {
+      const ra = parseRetryAfter(res.headers.get("Retry-After"));
+      wait = ra != null ? Math.ceil(ra * 1000) : backoff;
+      if (elapsed + wait > SEND_LIMIT_MS) return { ok: false, reason: "ratelimit", attempts: attempt };
+      onEvent({ type: "ratelimit", attempt, waitMs: wait });
+    } else if (!res || res.status >= 500) {
+      wait = backoff;
+      if (elapsed + wait > SEND_LIMIT_MS) return { ok: false, reason: "network", attempts: attempt };
+      onEvent({ type: "retry", attempt, waitMs: wait, why: res ? "HTTP " + res.status : "通信エラー" });
+    } else {
+      return { ok: false, reason: "http", status: res.status, attempts: attempt };
+    }
+    await sleep(wait);
+  }
+}
+
+function failText(r) {
+  if (r.reason === "ratelimit") return "送信の回数制限に達しました";
+  if (r.reason === "http") return "送れませんでした（HTTP " + r.status + "）";
+  return "送れませんでした（スマホの電波を確認）";
+}
+
+// ======================================================================
+// 押したボタンの記録
+// ======================================================================
+// press ID → { kind: "fall"|"ping", cup, gen, answered, timer }
+const presses = new Map();
+let lastReplyAt = 0;
+
+// ======================================================================
+// コップのボタン
+// ======================================================================
+const STATUS_TEXT = {
+  idle: "未送信",
+  sending: "送信中…",
+  waiting: "送信済み・PC の返事待ち…",
+  stale: "古いため無視（stale）",
+  noreply: "PC から返事がありません",
+};
+
+const buttons = new Map();
+
+function cupTitle(cup) {
+  const m = /^cup(\d+)$/i.exec(cup);
+  return m ? "CUP " + m[1] : cup;
+}
+
+function buildButtons() {
+  const grid = $("grid");
+  for (const cup of config.cups) {
+    const el = document.createElement("button");
+    el.type = "button";
+    el.className = "cup";
+    el.dataset.cup = cup;
+    const name = document.createElement("span");
+    name.className = "name";
+    name.textContent = cupTitle(cup);
+    const act = document.createElement("span");
+    act.className = "act";
+    act.textContent = cup + " が倒れた";
+    const status = document.createElement("span");
+    status.className = "status";
+    status.setAttribute("aria-live", "polite");
+    const hint = document.createElement("span");
+    hint.className = "hint";
+    hint.textContent = "もう一度押すと再送";
+    hint.hidden = true;
+    el.append(name, act, status, hint);
+    grid.appendChild(el);
+
+    const b = {
+      cup, el, statusEl: status, hintEl: hint,
+      gen: 0, state: "idle", extra: "", latestPress: null, busyPress: null,
+      okPresses: new Set(), lastOkAt: 0, armedUntil: 0, armTimer: null,
+    };
+    buttons.set(cup, b);
+    el.addEventListener("click", () => pressCup(b));
+    render(b);
+  }
+}
+
+function setState(b, state, extra) {
+  b.state = state;
+  b.extra = extra || "";
+  render(b);
+}
+
+function render(b) {
+  let text;
+  if (b.state === "ok") {
+    text = "PC 受付OK " + hms(b.lastOkAt);
+    if (b.okPresses.size >= 2) text += "（" + b.okPresses.size + "回）";
+  } else if (b.state === "error") {
+    text = "エラー：" + (b.extra || "不明");
+  } else if (b.state === "retrying" || b.state === "ratelimit" || b.state === "sendfail") {
+    text = b.extra;
+  } else {
+    text = STATUS_TEXT[b.state] || b.state;
+  }
+  b.el.dataset.state = b.state;
+  b.statusEl.textContent = text;
+  const armed = b.armedUntil > Date.now();
+  b.el.dataset.armed = armed ? "1" : "0";
+  b.hintEl.hidden = !armed;
+}
+
+function disarm(b) {
+  b.armedUntil = 0;
+  if (b.armTimer) { clearTimeout(b.armTimer); b.armTimer = null; }
+}
+
+function pressCup(b) {
+  vibrate();
+  if (b.busyPress) { log(b.cup + "：送信中です。少し待ってください", "warn"); return; }
+  if (b.state === "idle") { sendFall(b); return; }
+
+  // 一度送ったボタン：3秒以内の2回目だけ再送する
+  if (b.armedUntil > Date.now()) {
+    disarm(b);
+    sendFall(b);
+    return;
+  }
+  b.armedUntil = Date.now() + CONFIRM_MS;
+  b.armTimer = setTimeout(() => { disarm(b); render(b); }, CONFIRM_MS);
+  render(b);
+}
+
+async function sendFall(b) {
+  disarm(b);
+  const press = newPressId();
+  const gen = b.gen;
+  const body = JSON.stringify({ v: 1, type: "fall", cup: b.cup, press });
+  const rec = { kind: "fall", cup: b.cup, gen, answered: false, timer: null };
+  presses.set(press, rec);
+  b.latestPress = press;
+  b.busyPress = press;
+  setState(b, "sending");
+  log(b.cup + " を送信（#" + shortId(press) + "）", "info");
+
+  const current = () => b.gen === gen && b.latestPress === press;
+  const r = await postWithRetry(body, (ev) => {
+    if (ev.type === "ratelimit") {
+      log(b.cup + "：送信の回数制限。" + Math.ceil(ev.waitMs / 1000) + "秒後に送り直します", "warn");
+      if (current()) setState(b, "ratelimit", "送信の回数制限に達しました（" + Math.ceil(ev.waitMs / 1000) + "秒後に再送）");
+    } else {
+      log(b.cup + "：送れませんでした（" + ev.why + "）。送り直します", "warn");
+      if (current()) setState(b, "retrying", "送り直し中…（" + (ev.attempt + 1) + "回目）");
+    }
+  });
+  if (b.busyPress === press) b.busyPress = null;
+
+  if (!r.ok) {
+    log(b.cup + "：" + failText(r), "err");
+    if (current() && !rec.answered) setState(b, "sendfail", failText(r));
+    return;
+  }
+  if (r.attempts > 1) log(b.cup + "：" + r.attempts + "回目で送れました", "info");
+  if (rec.answered) return; // 返事のほうが先に届いた
+  if (current()) setState(b, "waiting");
+  rec.timer = setTimeout(() => {
+    rec.timer = null;
+    if (rec.answered) return;
+    log(b.cup + "：PC から返事がありません（中継プログラムを確認）", "err");
+    if (current()) setState(b, "noreply");
+  }, ACK_TIMEOUT_MS);
+}
+
+function resetAll() {
+  for (const b of buttons.values()) {
+    disarm(b);
+    b.gen++;
+    b.latestPress = null;
+    b.busyPress = null;
+    b.okPresses = new Set();
+    b.lastOkAt = 0;
+    setState(b, "idle");
+  }
+  log("表示をリセットしました（何も送っていません）", "info");
+}
+
+// ======================================================================
+// PC の状態と接続テスト
+// ======================================================================
+let latestPing = null;
+
+function setPc(state, text) {
+  $("pc").dataset.state = state;
+  $("pcText").textContent = text;
+}
+function renderLastReply() {
+  $("pcLast").textContent = "最後の返事：" + (lastReplyAt ? hms(lastReplyAt) : "まだありません");
+}
+
+async function sendPing() {
+  vibrate();
+  const press = newPressId();
+  const rec = { kind: "ping", answered: false, timer: null };
+  presses.set(press, rec);
+  latestPing = press;
+  $("pingBtn").disabled = true;
+  setPc("testing", "接続テスト中…");
+  log("接続テストを送信（#" + shortId(press) + "）", "info");
+
+  const r = await postWithRetry(JSON.stringify({ v: 1, type: "ping", press }), (ev) => {
+    log("接続テスト：送り直します（" + (ev.why || "回数制限") + "）", "warn");
+  });
+  if (!r.ok) {
+    if (latestPing === press) { setPc("bad", failText(r)); $("pingBtn").disabled = false; }
+    log("接続テスト：" + failText(r), "err");
+    return;
+  }
+  if (rec.answered) return;
+  rec.timer = setTimeout(() => {
+    rec.timer = null;
+    if (rec.answered || latestPing !== press) return;
+    setPc("bad", "PC から返事がありません");
+    $("pingBtn").disabled = false;
+    log("接続テスト：10秒たっても返事がありません（中継プログラムを確認）", "err");
+  }, ACK_TIMEOUT_MS);
+}
+
+// ======================================================================
+// 返事の処理
+// ======================================================================
+function handleAck(a) {
+  if (!a || typeof a !== "object" || a.v !== 1 || typeof a.press !== "string") return;
+  const rec = presses.get(a.press);
+  if (!rec) return; // 自分が送ったものではない（別の係のスマホなど）
+
+  lastReplyAt = Date.now();
+  renderLastReply();
+  const dup = rec.answered;
+  rec.answered = true;
+  if (rec.timer) { clearTimeout(rec.timer); rec.timer = null; }
+
+  if (rec.kind === "ping") {
+    if (a.result !== "pong") return;
+    if (!dup) log("接続テスト：PC から返事あり", "ok");
+    if (latestPing === a.press) { setPc("good", "PC とつながっています"); $("pingBtn").disabled = false; }
+    return;
+  }
+
+  const b = buttons.get(rec.cup);
+  const tag = rec.cup + "（#" + shortId(a.press) + "）";
+  if (!b || b.gen !== rec.gen) { log(tag + "：リセット前の返事 " + String(a.result), "warn"); return; }
+  const isLatest = b.latestPress === a.press;
+
+  if (a.result === "ok") {
+    if (b.okPresses.has(a.press)) return; // 同じ返事が2回届いた
+    b.okPresses.add(a.press);
+    b.lastOkAt = Date.now();
+    log(tag + "：PC 受付OK", "ok");
+    if (isLatest) setState(b, "ok");
+  } else if (a.result === "stale") {
+    if (dup) return;
+    log(tag + "：古いため無視されました（stale）", "warn");
+    if (isLatest) setState(b, "stale");
+  } else {
+    if (dup) return;
+    const detail = a.result === "error" ? String(a.detail || "詳細なし") : "不明な返事 " + String(a.result);
+    log(tag + "：エラー " + detail, "err");
+    if (isLatest) setState(b, "error", detail);
+  }
+}
+
+// ======================================================================
+// 返事の受信（SSE）
+// ======================================================================
+let es = null;
+let lastMsgId = null;
+const seenMsgIds = new Set();
+let bannerTimer = null;
+let reconnectTimer = null;
+let reconnectDelay = 1000;
+let seenOpen = false;
+const openedAt = Math.floor(Date.now() / 1000);
+
+function showBanner(on) { $("banner").hidden = !on; }
+
+function sseHealthy() {
+  if (bannerTimer) { clearTimeout(bannerTimer); bannerTimer = null; }
+  reconnectDelay = 1000;
+  showBanner(false);
+}
+
+function onSseMessage(e) {
+  let m;
+  try { m = JSON.parse(e.data); } catch (err) { return; }
+  if (!m || typeof m !== "object") return;
+  if (m.event && m.event !== "message") return; // open / keepalive など
+  if (m.id) {
+    if (seenMsgIds.has(m.id)) return; // つなぎ直しで同じものが届いた
+    seenMsgIds.add(m.id);
+    lastMsgId = m.id;
+  }
+  let a;
+  try { a = JSON.parse(m.message); } catch (err) { return; }
+  handleAck(a);
+}
+
+function connect() {
+  if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+  if (es) { es.close(); es = null; }
+  // つなぎ直しのときは、切れていた間の返事も受け取る
+  const since = lastMsgId || (seenOpen ? String(openedAt) : null);
+  const url = SSE_URL + (since ? "?since=" + encodeURIComponent(since) : "");
+  let src;
+  try { src = new EventSource(url); } catch (e) { scheduleReconnect(); return; }
+  es = src;
+  src.onopen = () => { if (es === src) { seenOpen = true; sseHealthy(); } };
+  src.addEventListener("open", () => { if (es === src) sseHealthy(); });
+  src.addEventListener("keepalive", () => { if (es === src) sseHealthy(); });
+  src.onmessage = (e) => { if (es === src) { sseHealthy(); onSseMessage(e); } };
+  src.onerror = () => {
+    if (es !== src) return;
+    if (!bannerTimer && $("banner").hidden) {
+      bannerTimer = setTimeout(() => {
+        bannerTimer = null;
+        if (!es || es.readyState !== 1) { showBanner(true); log("返事の受信が切れています", "err"); }
+      }, BANNER_DELAY_MS);
+    }
+    // ブラウザ任せのつなぎ直しでは切れていた間の返事を取りこぼすので、
+    // 自分で閉じて since つきでつなぎ直す
+    src.close();
+    es = null;
+    scheduleReconnect();
+  };
+}
+function scheduleReconnect() {
+  if (reconnectTimer) return;
+  reconnectTimer = setTimeout(() => { reconnectTimer = null; connect(); }, reconnectDelay);
+  reconnectDelay = Math.min(reconnectDelay * 2, 15000);
+}
+
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") {
+    reconnectDelay = 1000;
+    connect();
+  }
+});
+window.addEventListener("online", () => connect());
+
+// ======================================================================
+// QR コード
+// ======================================================================
+function showQr() {
+  const canvas = $("qrCanvas");
+  const qr = qrcode(0, "M");
+  qr.addData(location.href);
+  qr.make();
+  const n = qr.getModuleCount();
+  const quiet = 4;
+  const scale = Math.max(4, Math.floor(720 / (n + quiet * 2)));
+  const size = (n + quiet * 2) * scale;
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, size, size);
+  ctx.fillStyle = "#000000";
+  for (let r = 0; r < n; r++) {
+    for (let c = 0; c < n; c++) {
+      if (qr.isDark(r, c)) ctx.fillRect((c + quiet) * scale, (r + quiet) * scale, scale, scale);
+    }
+  }
+  $("qr").hidden = false;
+  $("qrClose").focus();
+}
+function hideQr() { $("qr").hidden = true; }
+
+// ======================================================================
+// はじめに
+// ======================================================================
+buildButtons();
+renderLog();
+renderLastReply();
+$("pingBtn").addEventListener("click", sendPing);
+$("resetBtn").addEventListener("click", resetAll);
+$("qrBtn").addEventListener("click", showQr);
+$("qrClose").addEventListener("click", hideQr);
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") hideQr(); });
+connect();
+log("ページを開きました", "info");
+
+})();
+</script>
+</body>
+</html>
