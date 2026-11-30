@@ -1,0 +1,11 @@
+{
+  "name": "button-tests",
+  "private": true,
+  "description": "手動討伐ボタンのページの自動テスト（偽の ntfy を使う）",
+  "scripts": {
+    "test": "node --test --test-concurrency=1 button.test.js"
+  },
+  "devDependencies": {
+    "jsqr": "1.4.0"
+  }
+}
